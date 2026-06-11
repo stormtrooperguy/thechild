@@ -114,6 +114,9 @@ void setup() {
   // Initialize Maestro Serial Connection
   if (maestroAvailable) {
     maestroSerial.begin(MAESTRO_BAUD, SERIAL_8N1, MAESTRO_RX_PIN, MAESTRO_TX_PIN);
+    // Short read timeout so getErrors()/getScriptStatus() can't stall loop()
+    // for a full second if the Maestro isn't replying on RX.
+    maestroSerial.setTimeout(80);
     Serial.println("Maestro serial initialized");
   } else {
     Serial.println("Maestro disabled in configuration");
@@ -194,6 +197,19 @@ void triggerButton(const Button &button, bool fromIdle = false) {
       #endif
       maestro.restartScript(button.scriptNumber);
       animationRunning = true;
+      #if DEBUG_MODE
+        // Read back Maestro errors + script status to confirm the chip is
+        // listening. getErrors() also clears the error register. A nonzero
+        // errors value means the command reached the Maestro but was
+        // rejected (often: no script at that slot, or serial mode wrong).
+        delay(5);  // give the Maestro a moment to process before we query
+        uint16_t merr = maestro.getErrors();
+        uint8_t mstat = maestro.getScriptStatus();
+        Serial.print("Maestro errors=0x");
+        Serial.print(merr, HEX);
+        Serial.print(" scriptStatus=");
+        Serial.println(mstat);
+      #endif
     } else {
       Serial.println("Maestro script requested but Maestro not available");
     }
